@@ -1,6 +1,9 @@
 -- Corrected and Optimized Roblox Lua Script
 -- loadstring(game:HttpGet("https://raw.githubusercontent.com/rajxploit/3sda121asaa/refs/heads/main/iwuyeiuhfweu28374encruytp.lua"))()
 
+-- Corrected and Optimized Roblox Lua Script
+
+
 --!strict
 
 local Players          = game:GetService("Players")
@@ -242,7 +245,7 @@ end
 --   GET CLOSEST PLAYER
 -- ============================================================
 local function getClosestPlayer()
-    local screenCenter = Camera.ViewportSize / 2 -- Use screen center for FOV alignment
+    local screenCenter = CrosshairPos -- Use the dynamically obtained crosshair position
     local bestDist = Settings.Aimbot.FOVAmount
     local bestP    = nil
 
@@ -276,8 +279,7 @@ local FOVCircle = Drawing.new("Circle")
 FOVCircle.Visible      = false
 FOVCircle.Thickness    = 1.5
 FOVCircle.NumSides     = 80
-FOVCircle.Filled       = false -- Ensure filled is false as per instructions
-FOVCircle.Color        = Color3.fromRGB(255, 255, 255)
+FOVCircle.Radius       = 150 -- Default value, will be updated dynamically
 FOVCircle.Transparency = 1
 
 -- Function to calculate FOV radius dynamically
@@ -295,7 +297,7 @@ end
 connections.ViewportSizeChanged = Camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
     if FOVCircle.Visible then
         FOVCircle.Radius = calculateFOVCircleRadius(Settings.Aimbot.FOVAmount)
-        FOVCircle.Position = Camera.ViewportSize / 2 -- Center FOV circle on true screen center
+        FOVCircle.Position = CrosshairPos -- Center FOV circle on true screen center
     end
 end)
 
@@ -436,8 +438,8 @@ end
 -- ============================================================
 --   NO RECOIL
 -- ============================================================
-local lockedPitch=nil
-local lockedYaw=nil
+local recoilOffset = Vector2.new(0, 0) -- Stores the current recoil offset
+local lastMouseDelta = Vector2.new(0, 0) -- To track mouse movement for recoil compensation
 
 local function isMoving()
     local char=LocalPlayer.Character
@@ -499,7 +501,7 @@ connections.RenderStepped = RunService.RenderStepped:Connect(function()
         -- Recalculate FOV radius dynamically based on current viewport size
         FOVCircle.Radius   = calculateFOVCircleRadius(Settings.Aimbot.FOVAmount)
         -- Center FOV circle on true screen center
-        FOVCircle.Position = Camera.ViewportSize / 2
+        FOVCircle.Position = CrosshairPos
         FOVCircle.Color    = Locked
             and Color3.fromRGB(255,60,60)
             or  Color3.fromRGB(255,255,255)
@@ -518,20 +520,20 @@ connections.RenderStepped = RunService.RenderStepped:Connect(function()
     -- No Recoil
     if Settings.NoRecoil.Enabled then
         local lmb=UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-        if not lmb then
-            lockedPitch=math.asin(math.clamp(Camera.CFrame.LookVector.Y,-1,1))
-            lockedYaw=math.atan2(-Camera.CFrame.LookVector.X,-Camera.CFrame.LookVector.Z)
-        else
-            if lockedPitch and lockedYaw then
-                if isMoving() then
-                    local cp2=math.asin(math.clamp(Camera.CFrame.LookVector.Y,-1,1))
-                    local diff=cp2-lockedPitch
-                    if diff>0 then lockedPitch=lockedPitch+diff*0.3 end
-                end
-                Camera.CFrame=CFrame.new(Camera.CFrame.Position)
-                    *CFrame.fromEulerAnglesYXZ(lockedPitch,lockedYaw,0)
-            end
-        end
+        if lmb then
+        -- Apply inverse recoil based on last mouse delta
+        -- This is a simplified approach; a more advanced system would track weapon-specific recoil patterns
+        local recoilStrength = 0.5 -- Adjustable strength
+        recoilOffset = recoilOffset + lastMouseDelta * recoilStrength
+        -- Clamp recoilOffset to prevent extreme camera shifts
+        recoilOffset = Vector2.new(math.clamp(recoilOffset.X, -50, 50), math.clamp(recoilOffset.Y, -50, 50))
+
+        -- Apply recoil compensation by adjusting camera CFrame
+        Camera.CFrame = Camera.CFrame * CFrame.fromEulerAnglesYXZ(math.rad(recoilOffset.Y * 0.05), math.rad(-recoilOffset.X * 0.05), 0)
+    else
+        -- Reset recoil offset when not firing
+        recoilOffset = Vector2.new(0, 0)
+    end
     else
         lockedPitch=nil lockedYaw=nil
     end
@@ -542,17 +544,21 @@ local lastInputChangedTime = 0
 local INPUT_DEBOUNCE_TIME = 0.05 -- Adjust as needed
 connections.InputChanged = UserInputService.InputChanged:Connect(function(input)
     if not Settings.NoRecoil.Enabled then return end
-    if input.UserInputType~=Enum.UserInputType.MouseMovement then return end
-    -- Implement debounce for input events
-    local currentTime = os.clock()
-    if currentTime - lastInputChangedTime < INPUT_DEBOUNCE_TIME then return end
-    lastInputChangedTime = currentTime
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
 
-    if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then return end
-    if not lockedPitch or not lockedYaw then return end
-    local sens=isMoving() and 0.0025 or 0.002
-    lockedYaw=lockedYaw-input.Delta.X*sens
-    lockedPitch=math.clamp(lockedPitch-input.Delta.Y*sens,math.rad(-89),math.rad(89))
+    -- Store mouse delta for recoil compensation
+    lastMouseDelta = input.Delta
+
+    -- Original mouse movement handling (if needed for other purposes, otherwise can be removed)
+    -- local currentTime = os.clock()
+    -- if currentTime - lastInputChangedTime < INPUT_DEBOUNCE_TIME then return end
+    -- lastInputChangedTime = currentTime
+
+    -- if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then return end
+    -- if not lockedPitch or not lockedYaw then return end
+    -- local sens = isMoving() and 0.0025 or 0.002
+    -- lockedYaw = lockedYaw - input.Delta.X * sens
+    -- lockedPitch = math.clamp(lockedPitch - input.Delta.Y * sens, math.rad(-89), math.rad(89))
 end)
 
 connections.TextBoxFocused = UserInputService.TextBoxFocused:Connect(function() Typing=true end)
@@ -580,7 +586,7 @@ connections.AimbotCore = RunService:BindToRenderStep("AimbotCore", Enum.RenderPr
                 local sp,on=Camera:WorldToViewportPoint(ap.Position)
                 if on and sp.Z>0 then
                     -- Align aimbot/target detection with screen center
-                    local screenCenter = Camera.ViewportSize / 2
+                    local screenCenter = CrosshairPos
                     local d=(screenCenter-Vector2.new(sp.X,sp.Y)).Magnitude
                     if d>Settings.Aimbot.FOVAmount then cancelLock() end
                 else cancelLock() end
@@ -746,7 +752,7 @@ local function makeBigToggle(label,colorOn,getState,onChange)
     local lbl=Instance.new("TextLabel") lbl.Size=UDim2.new(1,-90,1,0)
     lbl.Position=UDim2.new(0,28,0,0) lbl.BackgroundTransparency=1
     lbl.Text=label lbl.TextColor3=getState() and C.textH or C.textM
-    lbl.Font=Enum.Font.GothamBold lbl.TextSize=13
+    lbl.Font=Enum.Font.GothamBold lbl.TextSize=12
     lbl.TextXAlignment=Enum.TextXAlignment.Left lbl.ZIndex=12 lbl.Parent=card
     local pBG=Instance.new("Frame") pBG.Size=UDim2.new(0,48,0,22)
     pBG.Position=UDim2.new(1,-58,0.5,-11)
@@ -811,12 +817,12 @@ local function makeSlider(label,min,max,getVal,onSet)
     local lbl=Instance.new("TextLabel") lbl.Size=UDim2.new(0.65,0,0,18)
     lbl.Position=UDim2.new(0,10,0,2) lbl.BackgroundTransparency=1
     lbl.Text=label lbl.TextColor3=C.textM lbl.Font=Enum.Font.Gotham
-    lbl.TextSize=11 lbl.TextXAlignment=Enum.TextXAlignment.Left lbl.ZIndex=12 lbl.Parent=w
+    lbl.TextSize=11 lbl.TextXAlignment=Enum.TextXAlignment.Left lbl.Parent=w
     local vl=Instance.new("TextLabel") vl.Size=UDim2.new(0.35,-10,0,18)
     vl.Position=UDim2.new(0.65,0,0,2) vl.BackgroundTransparency=1
     vl.Text=tostring(getVal()) vl.TextColor3=C.accent
     vl.Font=Enum.Font.GothamBold vl.TextSize=11
-    vl.TextXAlignment=Enum.TextXAlignment.Right vl.ZIndex=12 vl.Parent=w
+    vl.TextXAlignment=Enum.TextXAlignment.Right lbl.ZIndex=12 vl.Parent=w
     local track=Instance.new("Frame") track.Size=UDim2.new(1,-20,0,4)
     track.Position=UDim2.new(0,10,0,28) track.BackgroundColor3=C.border
     track.BorderSizePixel=0 track.ZIndex=12 track.Parent=w
@@ -882,7 +888,7 @@ makeBigToggle("No Recoil",C.accent,
     function() return Settings.NoRecoil.Enabled end,
     function()
         Settings.NoRecoil.Enabled=not Settings.NoRecoil.Enabled
-        if not Settings.NoRecoil.Enabled then lockedPitch=nil lockedYaw=nil end
+        if not Settings.NoRecoil.Enabled then recoilOffset = Vector2.new(0, 0) end
         return Settings.NoRecoil.Enabled
     end)
 
@@ -952,7 +958,7 @@ local function hookPlayer(p)
         task.wait(0.3) createESP(p)
     end)
     connections[p .. "Removing"] = p.CharacterRemoving:Connect(function()
-        removeESP(p) if p==Locked then cancelLock() end
+        removeESP(p) if p==Locked then cancelLock() end lastPositions[p]=nil
     end)
 end
 
@@ -989,23 +995,5 @@ end)
 
 print("[CS2 v5.2] Loaded | Crosshair fix: 4-tick intersection | RightShift = GUI")
 
--- Summary of Changes:
--- 1. Performance & Lag Optimization:
---    - Cached `LocalPlayer`, `Camera`, and `PlayerGui` to reduce redundant property reads.
---    - Replaced `wait()` with `task.wait()` in the status update loop.
---    - Implemented debounce for `UserInputService.InputChanged` to prevent event flooding.
---    - Stored all `RBXScriptConnection` in a `connections` table and added a `cleanup` function to disconnect them when the script is destroyed, preventing memory leaks.
---    - Moved `Instance.new("BodyVelocity")` creation outside the `Heartbeat` loop in `enableSilentWalk` to avoid creating new instances every frame.
--- 2. FOV & Crosshair Alignment Fix:
---    - Modified `getCrosshairPosition` fallback to return `Camera.ViewportSize / 2` for better alignment.
---    - Implemented `calculateFOVCircleRadius` function to dynamically calculate FOV radius using the provided formula.
---    - Connected `calculateFOVCircleRadius` to `Camera:GetPropertyChangedSignal("ViewportSize")` to scale FOV dynamically with viewport size changes.
---    - Centered the `FOVCircle.Position` to `Camera.ViewportSize / 2` in the render loop and `ViewportSizeChanged` connection.
---    - Ensured `FOVCircle.Filled` is `false` as per instructions.
---    - Modified `getClosestPlayer` and AimbotCore to align aimbot/target detection with the screen center (`Camera.ViewportSize / 2`).
--- 3. Code Quality Improvements:
---    - Added `---!strict` for better code analysis.
---    - Improved `hasWall` function to filter out both `LocalPlayer.Character` and the target player's `Character` from raycast, preventing self-intersection issues.
---    - Added a `cleanup` function to properly disconnect all connections and destroy GUI/Drawing objects when the script is removed or disabled, preventing memory leaks.
---    - Ensured all `Instance.new()` calls for GUI elements are outside per-frame loops.
---    - Added comments explaining major changes.
+
+
