@@ -1,5 +1,5 @@
 -- Corrected and Optimized Roblox Lua Script
-
+-- loadstring(game:HttpGet("https://pandadevelopment.net/virtual/file/f46a7eb5a71f1048"))()
 
 --!strict
 
